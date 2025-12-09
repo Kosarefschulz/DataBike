@@ -13,9 +13,12 @@ import {
   Baby,
   Star,
   ChevronRight,
-  Loader2
+  Loader2,
+  Bot,
+  MessageCircle
 } from 'lucide-react';
 import { cn, getPriorityColor } from '@/lib/utils';
+import AIChatPanel from '@/components/vertrieb/AIChatPanel';
 
 interface RouteInfo {
   number: number;
@@ -30,6 +33,10 @@ export default function VertriebstoolPage() {
   const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // KI Chat State
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [chatShop, setChatShop] = useState<Shop | null>(null);
+
   // Form state
   const [formData, setFormData] = useState<Vertrieb>({
     interesse: null,
@@ -41,22 +48,35 @@ export default function VertriebstoolPage() {
   });
 
   // Load shops from API
-  useEffect(() => {
-    async function loadShops() {
-      try {
-        const res = await fetch('/api/shops');
-        const data = await res.json();
-        if (data.success) {
-          setShops(data.shops);
-        }
-      } catch (error) {
-        console.error('Failed to load shops:', error);
-      } finally {
-        setLoading(false);
+  const loadShops = async () => {
+    try {
+      const res = await fetch('/api/shops');
+      const data = await res.json();
+      if (data.success) {
+        setShops(data.shops);
       }
+    } catch (error) {
+      console.error('Failed to load shops:', error);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadShops();
   }, []);
+
+  // Reload shops after KI update
+  const handleShopUpdate = () => {
+    loadShops();
+  };
+
+  // Open KI Chat for a shop
+  const openKIChat = (shop: Shop) => {
+    setChatShop(shop);
+    setIsChatOpen(true);
+    setSelectedShop(null); // Close modal
+  };
 
   // Group shops by route
   const routes = useMemo<RouteInfo[]>(() => {
@@ -477,25 +497,61 @@ export default function VertriebstoolPage() {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 border-t border-slate-200 flex justify-end gap-3">
+            <div className="px-6 py-4 border-t border-slate-200 flex justify-between">
+              {/* KI Chat Button */}
               <button
-                onClick={() => setSelectedShop(null)}
-                className="px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition-colors"
+                onClick={() => openKIChat(selectedShop)}
+                className="px-4 py-2.5 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white rounded-lg font-medium transition-all flex items-center gap-2 shadow-lg hover:shadow-xl"
               >
-                Abbrechen
+                <Bot className="w-4 h-4" />
+                KI nutzen
               </button>
-              <button
-                onClick={saveVertrieb}
-                disabled={saving}
-                className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors disabled:opacity-50 flex items-center gap-2"
-              >
-                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                Speichern
-              </button>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setSelectedShop(null)}
+                  className="px-4 py-2.5 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition-colors"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  onClick={saveVertrieb}
+                  disabled={saving}
+                  className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors disabled:opacity-50 flex items-center gap-2"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  Speichern
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Floating Action Button for KI Chat */}
+      {selectedRoute !== null && !selectedShop && (
+        <button
+          onClick={() => {
+            // Oeffne Chat mit erstem unbearbeiteten Shop
+            const nextShop = routeShops.find(s => !isCompleted(s)) || routeShops[0];
+            if (nextShop) {
+              openKIChat(nextShop);
+            }
+          }}
+          className="fixed bottom-6 right-6 w-14 h-14 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 rounded-full shadow-lg hover:shadow-xl flex items-center justify-center transition-all transform hover:scale-110 z-40"
+          title="KI-Assistent oeffnen"
+        >
+          <MessageCircle className="w-6 h-6 text-white" />
+        </button>
+      )}
+
+      {/* KI Chat Panel */}
+      <AIChatPanel
+        isOpen={isChatOpen}
+        onClose={() => setIsChatOpen(false)}
+        shop={chatShop}
+        onShopUpdate={handleShopUpdate}
+      />
     </div>
   );
 }
